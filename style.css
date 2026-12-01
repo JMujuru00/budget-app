@@ -479,3 +479,60 @@
     padding-left: 20px;
     width: 90px;
   }
+
+  /* ── Debts & projection ── */
+  .debts-wrap { display: grid; gap: 1.25rem; margin-top: 1.25rem; animation: fadeUp 0.5s 0.25s ease both; }
+
+  .debt-block {
+    background: var(--paper);
+    border: 1px solid var(--paper-dark);
+    border-radius: var(--radius-lg);
+    padding: 10px;
+    margin-bottom: 8px;
+  }
+  .debt-block .row { margin-bottom: 8px; }
+  .debt-type { padding: 7px 28px 7px 10px; flex-shrink: 0; }
+
+  .debt-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .debt-fields label { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--ink-light); }
+  .debt-fields input[type="number"] { width: 100%; }
+
+  .toggle { display: flex; gap: 8px; align-items: flex-start; margin-top: 12px; font-size: 12px; color: var(--ink-mid); cursor: pointer; }
+  .toggle input { margin-top: 2px; accent-color: var(--green); }
+
+  .proj-scroll { overflow-x: auto; }
+  .proj-table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .proj-table th {
+    font-size: 11px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.08em;
+    color: var(--ink-light); text-align: right; padding: 0 0 8px 8px;
+  }
+  .proj-table td { padding: 6px 0 6px 8px; text-align: right; border-top: 1px solid var(--paper-warm); white-space: nowrap; }
+  .proj-table th:first-child, .proj-table td:first-child { text-align: left; padding-left: 0; color: var(--ink-mid); }
+  .proj-table tr.strong td { font-weight: 500; color: var(--ink); }
+  .proj-table tr.sep td {
+    font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-light);
+    text-align: left; padding-top: 14px;
+  }
+  .proj-note { margin-top: 12px; font-size: 11px; line-height: 1.5; color: var(--ink-light); }
+  .proj-warn { background: var(--red-light); color: var(--red); border-radius: var(--radius); padding: 8px 10px; font-size: 12px; margin-bottom: 10px; }
+  .proj-empty { font-size: 13px; color: var(--ink-light); }
+
+  @media (max-width: 540px) { .debt-fields { grid-template-columns: 1fr 1fr; } }
+
+  /* ── Spending log & report ── */
+  input[type="date"], input[type="month"] {
+    font-family: 'DM Sans', sans-serif; font-size: 13px; color: var(--ink);
+    background: var(--paper); border: 1px solid var(--paper-dark);
+    border-radius: var(--radius); padding: 6px 8px;
+  }
+  input[type="date"]:focus, input[type="month"]:focus { outline: none; border-color: var(--accent); background: white; }
+  .spend-month { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; font-size: 12px; color: var(--ink-mid); }
+  .spend-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 7px; }
+  .spend-row input[type="date"] { width: 132px; flex-shrink: 0; }
+  .spend-row input[type="text"] { flex: 1 1 140px; }
+  .spend-row select { padding: 7px 26px 7px 10px; flex-shrink: 0; }
+  .spend-row .input-prefix { flex: 0 0 100px; }
+  .rep-list { margin: 14px 0 0 18px; font-size: 13px; line-height: 1.5; }
+  .rep-list li { margin-bottom: 6px; }
+  .tag-ess { font-size: 11px; color: var(--ink-light); }
+  .up { color: var(--red); }

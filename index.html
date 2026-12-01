@@ -81,6 +81,46 @@
     </div>
   </div>
 
+  <div class="debts-wrap">
+    <div class="section">
+      <div class="section-header">
+        <span class="section-title">Debts &amp; credit cards</span>
+        <span class="section-total" id="sec-debt">£0</span>
+      </div>
+      <div id="debt-list"></div>
+      <button class="add-btn" onclick="addDebt()">+ Add debt</button>
+      <label class="toggle">
+        <input type="checkbox" id="debt-in-out" checked />
+        Count debt payments in outgoings (untick if already listed above)
+      </label>
+    </div>
+    <div class="section">
+      <div class="section-header">
+        <span class="section-title">Payoff projection</span>
+      </div>
+      <div id="proj-body"></div>
+    </div>
+  </div>
+
+  <div class="debts-wrap">
+    <div class="section">
+      <div class="section-header">
+        <span class="section-title">Spending log</span>
+        <span class="section-total" id="sec-spend">£0</span>
+      </div>
+      <div class="spend-month"><label for="spend-month">Month</label><input type="month" id="spend-month" /></div>
+      <div id="spend-list"></div>
+      <button class="add-btn" onclick="addSpend()">+ Add spend</button>
+      <p class="proj-note">Log day-to-day spending not already listed under Outgoings, or it is counted twice.</p>
+    </div>
+    <div class="section">
+      <div class="section-header">
+        <span class="section-title">Cut-back report</span>
+      </div>
+      <div id="report-body"></div>
+    </div>
+  </div>
+
   <p class="footer-note">
     <span class="save-dot"></span> Changes saved to your browser
   </p>

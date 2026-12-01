@@ -11,6 +11,10 @@ const defaults = {
     { id: uid++, name: 'Groceries', amount: '' },
     { id: uid++, name: 'Utilities', amount: '' }
   ],
+  debts: [], // { id, name, type, balance, apr, payment }
+  debtInOut: true,
+  spend: [], // { id, date, name, cat, amount }
+  spendMonth: '',
   groups: [] // { id, name, collapsed, items: [{id, name, amount}] }
 };
 
@@ -20,9 +24,14 @@ function load() {
     if (raw) {
       const data = JSON.parse(raw);
       if (!data.groups) data.groups = [];
+      if (!data.debts) data.debts = [];
+      if (!data.spend) data.spend = [];
+      if (data.debtInOut === undefined) data.debtInOut = true;
       const allIds = [
         ...(data.income || []),
         ...(data.outgoing || []),
+        ...(data.debts || []),
+        ...(data.spend || []),
         ...(data.groups || []).flatMap(g => [g, ...(g.items || [])])
       ].map(i => i.id || 0);
       uid = Math.max(uid, ...allIds) + 1;
@@ -238,7 +247,8 @@ function recalc() {
   const flatOut  = state.outgoing.reduce((s, i) => s + (parseFloat(i.amount) || 0), 0);
   const groupOut = state.groups.reduce((s, g) =>
     s + g.items.reduce((gs, i) => gs + (parseFloat(i.amount) || 0), 0), 0);
-  const totalOut = flatOut + groupOut;
+  const debtOut  = state.debtInOut ? state.debts.reduce((s, d) => s + num(d.payment), 0) : 0;
+  const totalOut = flatOut + groupOut + debtOut;
   const left     = totalIn - totalOut;
   const max      = Math.max(totalIn, 0.01);
 
@@ -266,6 +276,8 @@ function recalc() {
   } else {
     ['pct-i','pct-o','pct-l'].forEach(id => document.getElementById(id).textContent = '—');
   }
+  renderProjection();
+  renderReport();
 }
 
 /* ── Frequency ── */
@@ -281,4 +293,228 @@ document.getElementById('freq').addEventListener('change', function() {
 document.getElementById('freq').value = state.freq || '1';
 renderList('income');
 renderList('outgoing');
+recalc();
+
+/* ── Debts ── */
+const DEBT_TYPES = ['Credit card', 'Loan', 'Overdraft', 'BNPL'];
+function num(v) { return parseFloat(v) || 0; }
+function money(v) { return '£' + Math.round(v).toLocaleString('en-GB'); }
+
+function renderDebts() {
+  const el = document.getElementById('debt-list');
+  el.innerHTML = '';
+  state.debts.forEach(d => {
+    const f = (key, label, step) => `<label>${label}
+      <input type="number" min="0" step="${step}" placeholder="0" value="${d[key]}"
+        oninput="updateDebt(${d.id},'${key}',this.value)" /></label>`;
+    const b = document.createElement('div');
+    b.className = 'debt-block';
+    b.innerHTML = `
+      <div class="row">
+        <input type="text" placeholder="Debt name" value="${escHtml(d.name)}"
+          oninput="updateDebt(${d.id},'name',this.value)" />
+        <select class="debt-type" onchange="updateDebt(${d.id},'type',this.value)">
+          ${DEBT_TYPES.map(t => `<option${t === d.type ? ' selected' : ''}>${t}</option>`).join('')}
+        </select>
+        <button class="del-btn" title="Remove" onclick="removeDebt(${d.id})">×</button>
+      </div>
+      <div class="debt-fields">
+        ${f('balance', 'Balance £', '0.01')}${f('apr', 'APR %', '0.01')}${f('payment', 'Monthly payment £', '0.01')}
+      </div>`;
+    el.appendChild(b);
+  });
+}
+function addDebt() {
+  state.debts.push({ id: uid++, name: '', type: 'Credit card', balance: '', apr: '', payment: '' });
+  renderDebts(); recalc(); save(state);
+  const bl = document.querySelectorAll('#debt-list .debt-block');
+  bl[bl.length - 1].querySelector('input[type="text"]').focus();
+}
+function removeDebt(id) {
+  state.debts = state.debts.filter(d => d.id !== id);
+  renderDebts(); recalc(); save(state);
+}
+function updateDebt(id, field, value) {
+  const d = state.debts.find(x => x.id === id);
+  if (d) d[field] = value;
+  recalc(); save(state);
+}
+
+/* strategy: 'none' = fixed payments only | 'avalanche' / 'snowball' = freed payments roll to next target */
+function simulate(strategy, bonus = 0) {
+  const d = state.debts
+    .map(x => ({ name: x.name || x.type, bal: num(x.balance), apr: num(x.apr), pay: num(x.payment), done: 0 }))
+    .filter(x => x.bal > 0);
+  let m = 0, interest = 0;
+  while (d.some(x => !x.done) && m < 600) {
+    m++;
+    let extra = bonus;
+    d.forEach(x => {
+      if (x.done) { extra += x.pay; return; }
+      const i = x.bal * x.apr / 1200;
+      x.bal += i; interest += i;
+      const p = Math.min(x.pay, x.bal);
+      x.bal -= p;
+      if (x.bal < 0.005) { x.bal = 0; x.done = m; extra += x.pay - p; }
+    });
+    if (strategy !== 'none' && extra > 0) {
+      const t = d.filter(x => !x.done).sort(strategy === 'avalanche' ? (a, b) => b.apr - a.apr : (a, b) => a.bal - b.bal);
+      for (const x of t) {
+        const p = Math.min(extra, x.bal);
+        x.bal -= p; extra -= p;
+        if (x.bal < 0.005) { x.bal = 0; x.done = m; }
+        if (extra <= 0) break;
+      }
+    }
+  }
+  return { months: m, ok: d.every(x => x.done), interest, debts: d };
+}
+
+function renderProjection() {
+  const el = document.getElementById('proj-body');
+  document.getElementById('sec-debt').textContent = money(state.debts.reduce((s, d) => s + num(d.balance), 0));
+  const act = state.debts.filter(d => num(d.balance) > 0);
+  if (!act.length) { el.innerHTML = '<p class="proj-empty">Add a debt with a balance to see projections.</p>'; return; }
+
+  const R = { none: simulate('none'), avalanche: simulate('avalanche'), snowball: simulate('snowball') };
+  const keys = ['none', 'avalanche', 'snowball'];
+  const dt = m => { const x = new Date(); x.setMonth(x.getMonth() + m); return x.toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }); };
+  const row = (label, fn, cls) => `<tr class="${cls || ''}"><td>${label}</td>${keys.map(k => `<td>${fn(R[k])}</td>`).join('')}</tr>`;
+
+  const warn = act.filter(d => num(d.payment) <= num(d.balance) * num(d.apr) / 1200).map(d => d.name || d.type);
+
+  el.innerHTML = `
+    ${warn.length ? `<p class="proj-warn">Payment doesn't cover monthly interest: ${warn.map(escHtml).join(', ')}</p>` : ''}
+    <div class="proj-scroll"><table class="proj-table">
+      <thead><tr><th></th><th>As set</th><th>Avalanche</th><th>Snowball</th></tr></thead>
+      <tbody>
+        ${row('Debt-free', r => r.ok ? dt(r.months) : 'Never', 'strong')}
+        ${row('Months', r => r.ok ? r.months : '600+')}
+        ${row('Total interest', r => r.ok ? money(r.interest) : '—')}
+        ${row('Saved vs as set', r => r.ok && R.none.ok ? money(R.none.interest - r.interest) : '—')}
+        <tr class="sep"><td colspan="4">Cleared by</td></tr>
+        ${R.none.debts.map((_, i) => `<tr><td>${escHtml(R.none.debts[i].name)}</td>${keys.map(k => `<td>${R[k].debts[i].done ? dt(R[k].debts[i].done) : 'Never'}</td>`).join('')}</tr>`).join('')}
+      </tbody>
+    </table></div>
+    <p class="proj-note">As set: your fixed payments, nothing rolls over. Avalanche / Snowball: when a debt clears, its payment rolls into the next target (highest APR / smallest balance). Monthly compounding, no new spending.</p>`;
+}
+
+/* ── Spending log + cut-back report ── */
+function cats() { // 1 = essential, 0 = discretionary
+  return { 'Groceries': 1, 'Transport': 1, 'Bills': 1, 'Health': 1,
+           'Eating out': 0, 'Entertainment': 0, 'Shopping': 0, 'Subscriptions': 0, 'Other': 0 };
+}
+function pad(n) { return String(n).padStart(2, '0'); }
+function curMonth() { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1); }
+function today() { return curMonth() + '-' + pad(new Date().getDate()); }
+function prevMonth(k) { let [y, m] = k.split('-').map(Number); m--; if (!m) { m = 12; y--; } return y + '-' + pad(m); }
+
+function renderSpend() {
+  const el = document.getElementById('spend-list');
+  el.innerHTML = '';
+  const C = Object.keys(cats());
+  state.spend.filter(s => (s.date || '').slice(0, 7) === state.spendMonth)
+    .sort((a, b) => (b.date || '').localeCompare(a.date || ''))
+    .forEach(s => {
+      const r = document.createElement('div');
+      r.className = 'spend-row';
+      r.dataset.id = s.id;
+      r.innerHTML = `
+        <input type="date" value="${s.date}" oninput="updateSpend(${s.id},'date',this.value)" />
+        <input type="text" placeholder="What for" value="${escHtml(s.name)}" oninput="updateSpend(${s.id},'name',this.value)" />
+        <select onchange="updateSpend(${s.id},'cat',this.value)">${C.map(c => `<option${c === s.cat ? ' selected' : ''}>${c}</option>`).join('')}</select>
+        <div class="input-prefix"><span>£</span>
+          <input type="number" min="0" step="0.01" placeholder="0" value="${s.amount}" oninput="updateSpend(${s.id},'amount',this.value)" /></div>
+        <button class="del-btn" title="Remove" onclick="removeSpend(${s.id})">×</button>`;
+      el.appendChild(r);
+    });
+}
+function addSpend() {
+  const mk = state.spendMonth;
+  const s = { id: uid++, date: mk === curMonth() ? today() : mk + '-01', name: '', cat: 'Groceries', amount: '' };
+  state.spend.push(s);
+  renderSpend(); renderReport(); save(state);
+  const row = document.querySelector(`.spend-row[data-id="${s.id}"] input[type="text"]`);
+  if (row) row.focus();
+}
+function removeSpend(id) {
+  state.spend = state.spend.filter(s => s.id !== id);
+  renderSpend(); renderReport(); save(state);
+}
+function updateSpend(id, field, value) {
+  const s = state.spend.find(x => x.id === id);
+  if (s) s[field] = value;
+  renderReport(); save(state);
+}
+
+function renderReport() {
+  const el = document.getElementById('report-body');
+  const mk = state.spendMonth || curMonth();
+  const inM = k => state.spend.filter(s => (s.date || '').slice(0, 7) === k);
+  const sum = (a, c) => a.filter(s => !c || s.cat === c).reduce((t, s) => t + num(s.amount), 0);
+  const cur = inM(mk), prev = inM(prevMonth(mk));
+  const spent = sum(cur);
+  document.getElementById('sec-spend').textContent = money(spent);
+  if (!cur.length) { el.innerHTML = '<p class="proj-empty">Log spending for this month to get a report.</p>'; return; }
+
+  const C = cats();
+  const inc = state.income.reduce((s, i) => s + num(i.amount), 0);
+  const out = state.outgoing.reduce((s, i) => s + num(i.amount), 0)
+    + state.groups.reduce((s, g) => s + g.items.reduce((t, i) => t + num(i.amount), 0), 0)
+    + (state.debtInOut ? state.debts.reduce((s, d) => s + num(d.payment), 0) : 0);
+  const real = inc - out - spent;
+
+  const rows = Object.keys(C).map(c => ({ c, ess: C[c], now: sum(cur, c), was: sum(prev, c) }))
+    .filter(r => r.now || r.was).sort((a, b) => b.now - a.now);
+  const disc = rows.filter(r => !r.ess && r.now > 0);
+  const discT = disc.reduce((s, r) => s + r.now, 0);
+  const need = real < 0 ? -real : 0;
+  const pct = need > 0 ? 0.5 : 0.2;
+  const cutT = discT * pct;
+
+  const L = [];
+  L.push(`Planned left over ${money(inc - out)} − spent ${money(spent)} = <b class="${real < 0 ? 'up' : ''}">${money(real)}</b>`);
+  if (discT) L.push(`Discretionary: ${money(discT)} (${Math.round(discT / spent * 100)}% of spend${inc > 0 ? ', ' + Math.round(discT / inc * 100) + '% of income' : ''})`);
+  if (!disc.length) {
+    L.push('No discretionary spending logged. To fix a shortfall, cut from Outgoings or raise income.');
+  } else {
+    disc.forEach(r => {
+      const up = r.was > 0 && r.now > r.was ? ` <span class="up">▲ ${money(r.now - r.was)} vs last month</span>` : '';
+      L.push(`Cut <b>${r.c}</b>: ${money(r.now)} → ${money(r.now * (1 - pct))} (−${Math.round(pct * 100)}%)${up}`);
+    });
+    if (need > 0) L.push(cutT >= need
+      ? `Shortfall ${money(need)}. These cuts save ${money(cutT)}: covered.`
+      : `Shortfall ${money(need)}. These cuts save ${money(cutT)}: still short ${money(need - cutT)}. Review essentials and Outgoings.`);
+    const bonus = Math.max(0, cutT - need);
+    if (bonus > 0 && state.debts.some(d => num(d.balance) > 0)) {
+      const a = simulate('avalanche'), b = simulate('avalanche', bonus);
+      if (a.ok && b.ok) L.push(`Put ${money(bonus)}/mo extra on debt (avalanche): ${a.months - b.months} months sooner, ${money(a.interest - b.interest)} less interest.`);
+    }
+  }
+
+  el.innerHTML = `
+    <div class="proj-scroll"><table class="proj-table">
+      <thead><tr><th></th><th>This month</th><th>Last month</th><th>Share</th></tr></thead>
+      <tbody>${rows.map(r => `<tr><td>${r.c}${r.ess ? ' <span class="tag-ess">(essential)</span>' : ''}</td>
+        <td>${money(r.now)}</td><td>${r.was ? money(r.was) : '—'}</td><td>${Math.round(r.now / spent * 100)}%</td></tr>`).join('')}</tbody>
+    </table></div>
+    <ul class="rep-list">${L.map(l => `<li>${l}</li>`).join('')}</ul>
+    <p class="proj-note">Cut targets: ${pct * 100}% of each discretionary category (${need > 0 ? '50% because you are overspent' : '20% default'}). Month shown follows the Spending log.</p>`;
+}
+
+state.spendMonth = state.spendMonth || curMonth();
+document.getElementById('spend-month').value = state.spendMonth;
+document.getElementById('spend-month').addEventListener('change', function() {
+  state.spendMonth = this.value || curMonth();
+  save(state); renderSpend(); renderReport();
+});
+renderSpend();
+
+document.getElementById('debt-in-out').checked = state.debtInOut;
+document.getElementById('debt-in-out').addEventListener('change', function() {
+  state.debtInOut = this.checked;
+  save(state);
+  recalc();
+});
+renderDebts();
 recalc();
