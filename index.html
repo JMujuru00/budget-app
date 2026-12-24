@@ -15,6 +15,7 @@
     <div class="header-left">
       <h1>Budget Planner</h1>
       <p>Your figures save automatically</p>
+      <div class="sync"><button id="auth-btn" type="button">Sign in with Google</button> <span id="sync-status">This device only</span></div>
     </div>
     <div class="freq-control">
       <label for="freq">View as</label>
@@ -122,9 +123,10 @@
   </div>
 
   <p class="footer-note">
-    <span class="save-dot"></span> Changes saved to your browser
+    <span class="save-dot"></span> Changes saved on this device, synced when signed in
   </p>
 </div>
 <script src="script.js"></script>
+<script type="module" src="sync.js"></script>
 </body>
 </html>

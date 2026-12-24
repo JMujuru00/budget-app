@@ -43,7 +43,24 @@ function load() {
 
 function save(state) {
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch(e) {}
+  window.onLocalSave?.(); // set by sync.js
 }
+
+/* Replace local data with the cloud copy and redraw */
+window.applyRemote = function(raw) {
+  const month = state.spendMonth; // viewed month stays per device
+  localStorage.setItem(STORAGE_KEY, raw);
+  state = load();
+  state.spendMonth = month;
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  document.getElementById('freq').value = state.freq || '1';
+  document.getElementById('debt-in-out').checked = state.debtInOut;
+  renderList('income');
+  renderList('outgoing');
+  renderDebts();
+  renderSpend();
+  recalc();
+};
 
 let state = load();
 
