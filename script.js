@@ -1,4 +1,5 @@
-const STORAGE_KEY = 'budget-planner-v1';
+const STORAGE_KEY = 'budget-planner-v2';
+const OLD_KEY = 'budget-planner-v1'; // never written to: your backup
 let uid = 100;
 
 const defaults = {
@@ -20,7 +21,7 @@ const defaults = {
 
 function load() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(OLD_KEY);
     if (raw) {
       const data = JSON.parse(raw);
       if (!data.groups) data.groups = [];
@@ -28,6 +29,7 @@ function load() {
       if (!data.spend) data.spend = [];
       if (data.debtInOut === undefined) data.debtInOut = true;
       const allIds = [
+        ...Object.values(data.months || {}).flatMap(r => [...r.income, ...r.outgoing, ...r.groups, ...r.groups.flatMap(g => g.items)].map(i => ({ id: i.id }))),
         ...(data.income || []),
         ...(data.outgoing || []),
         ...(data.debts || []),
@@ -35,23 +37,24 @@ function load() {
         ...(data.groups || []).flatMap(g => [g, ...(g.items || [])])
       ].map(i => i.id || 0);
       uid = Math.max(uid, ...allIds) + 1;
-      return data;
+      return Budget.upgrade(data, curMonth());
     }
   } catch(e) {}
-  return JSON.parse(JSON.stringify(defaults));
+  return Budget.upgrade({ ...defaults, schemaVersion: 2, month: curMonth(), months: { [curMonth()]: JSON.parse(JSON.stringify({ income: defaults.income, outgoing: defaults.outgoing, groups: [], debtInOut: true, debtPayments: 0 })) } }, curMonth());
 }
 
 function save(state) {
+  Budget.commit(state, curMonth());
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch(e) {}
   window.onLocalSave?.(); // set by sync.js
 }
 
 /* Replace local data with the cloud copy and redraw */
 window.applyRemote = function(raw) {
-  const month = state.spendMonth; // viewed month stays per device
+  const month = state.month; // viewed month stays per device
   localStorage.setItem(STORAGE_KEY, raw);
   state = load();
-  state.spendMonth = month;
+  Budget.open(state, month);
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   document.getElementById('freq').value = state.freq || '1';
   document.getElementById('debt-in-out').checked = state.debtInOut;
@@ -482,7 +485,8 @@ function renderReport() {
   const out = state.outgoing.reduce((s, i) => s + num(i.amount), 0)
     + state.groups.reduce((s, g) => s + g.items.reduce((t, i) => t + num(i.amount), 0), 0)
     + (state.debtInOut ? state.debts.reduce((s, d) => s + num(d.payment), 0) : 0);
-  const real = Math.round((inc - out - spent) * 100) / 100;
+  const extra = Budget.summary(state, mk).extra / 100;
+  const real = Math.round((inc - out - extra) * 100) / 100;
 
   const rows = Object.keys(C).map(c => ({ c, ess: C[c], now: sum(cur, c), was: sum(prev, c) }))
     .filter(r => r.now || r.was).sort((a, b) => b.now - a.now);
@@ -493,7 +497,7 @@ function renderReport() {
   const cutT = discT * pct;
 
   const L = [];
-  L.push(`Planned left over ${money(inc - out)} − spent ${money(spent)} = <b class="${real < 0 ? 'up' : ''}">${money(real)}</b>`);
+  L.push(`Planned left over ${money(inc - out)} − spending outside the plan ${money(extra)} = <b class="${real < 0 ? 'up' : ''}">${money(real)}</b>`);
   if (discT) L.push(`Discretionary: ${money(discT)} (${Math.round(discT / spent * 100)}% of spend${inc > 0 ? ', ' + Math.round(discT / inc * 100) + '% of income' : ''})`);
   if (!disc.length) {
     L.push('No discretionary spending logged. To fix a shortfall, cut from Outgoings or raise income.');
@@ -525,8 +529,7 @@ function renderReport() {
 state.spendMonth = state.spendMonth || curMonth();
 document.getElementById('spend-month').value = state.spendMonth;
 document.getElementById('spend-month').addEventListener('change', function() {
-  state.spendMonth = this.value || curMonth();
-  save(state); renderSpend(); renderReport();
+  goMonth(this.value || curMonth());
 });
 renderSpend();
 

@@ -27,6 +27,13 @@
     </div>
   </header>
 
+  <nav class="month-bar" aria-label="Month">
+    <button id="month-prev" type="button" aria-label="Previous month">‹</button>
+    <strong id="month-name"></strong>
+    <button id="month-next" type="button" aria-label="Next month">›</button>
+    <button id="month-now" type="button">Current month</button>
+  </nav>
+
   <div class="summary">
     <div class="card income">
       <div class="card-label">Total income</div>
@@ -84,6 +91,14 @@
 
   <div class="debts-wrap">
     <div class="section">
+      <div class="section-header"><span class="section-title">Monthly summary</span></div>
+      <div id="month-summary" class="proj-scroll"></div>
+      <button class="add-btn" id="apply-forward" type="button">Apply recurring lines to later months</button>
+    </div>
+  </div>
+
+  <div class="debts-wrap">
+    <div class="section">
       <div class="section-header">
         <span class="section-title">Debts &amp; credit cards</span>
         <span class="section-total" id="sec-debt">£0</span>
@@ -112,7 +127,7 @@
       <div class="spend-month"><label for="spend-month">Month</label><input type="month" id="spend-month" /></div>
       <div id="spend-list"></div>
       <button class="add-btn" onclick="addSpend()">+ Add spend</button>
-      <p class="proj-note">Log day-to-day spending not already listed under Outgoings, or it is counted twice.</p>
+      <p class="proj-note">Log day-to-day spending. For anything also under Outgoings, set that line to "Log: category" so it is not counted twice.</p>
     </div>
     <div class="section">
       <div class="section-header">
@@ -126,7 +141,9 @@
     <span class="save-dot"></span> Changes saved on this device, synced when signed in
   </p>
 </div>
+<script src="budget.js"></script>
 <script src="script.js"></script>
+<script src="months.js"></script>
 <script type="module" src="sync.js"></script>
 </body>
 </html>

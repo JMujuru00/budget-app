@@ -1,0 +1,32 @@
+const test = require('node:test'), assert = require('node:assert');
+const B = require('../budget.js');
+const old = { income: [{ id: 1, name: 'Pay', amount: '1000' }], outgoing: [{ id: 2, name: 'Rent', amount: '400.10' }, { id: 3, name: 'Food', amount: '250', cat: 'Groceries' }], groups: [], debts: [{ payment: '50' }], debtInOut: true, spend: [{ date: '2026-12-02', cat: 'Groceries', amount: '270' }] };
+
+test('migration keeps data and is idempotent', () => {
+  const a = B.upgrade(old, '2026-12');
+  assert.deepStrictEqual(Object.keys(a.months), ['2026-12']);
+  assert.deepStrictEqual(a.spend, old.spend);
+  assert.deepStrictEqual(B.upgrade(a, '2026-12'), a);
+});
+test('totals in pence, no double counting', () => {
+  const s = B.summary(B.upgrade(old, '2026-12'), '2026-12');
+  assert.strictEqual(s.planned, 65010);
+  assert.strictEqual(s.actual, 27000);
+  assert.strictEqual(s.extra, 2000);
+  assert.strictEqual(s.left, 29990);
+});
+test('recurring carries forward; history is untouched', () => {
+  const s = B.upgrade(old, '2026-12');
+  s.outgoing[1].recurring = false; B.commit(s, '2026-12');
+  const jan = B.upgrade(s, '2027-01');
+  assert.deepStrictEqual(jan.outgoing.map(x => x.id), [2]);
+  jan.outgoing[0].amount = '500'; B.commit(jan, '2027-01');
+  assert.strictEqual(jan.months['2026-12'].outgoing[0].amount, '400.10');
+});
+test('preview is not stored; apply forward updates later months only', () => {
+  const s = B.upgrade(old, '2027-01');
+  B.open(s, '2027-03'); B.commit(s, '2027-01');
+  assert.ok(!s.months['2027-03']);
+  B.open(s, '2026-12'); s.outgoing[0].amount = '450'; B.commit(s, '2027-01'); B.applyForward(s);
+  assert.strictEqual(s.months['2027-01'].outgoing[0].amount, '450');
+});

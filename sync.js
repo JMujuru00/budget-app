@@ -1,6 +1,6 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js";
-import { getFirestore, doc, onSnapshot, runTransaction, serverTimestamp } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js";
+import { getFirestore, doc, onSnapshot, getDoc, runTransaction, serverTimestamp } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js";
 
 const app = initializeApp({
   apiKey: "AIzaSyBfz6UhkcDE8A5plsfL_4Ane_cnDx9qSFE",
@@ -11,7 +11,7 @@ const app = initializeApp({
   appId: "1:386983549544:web:7fa7a9cfa0d5989972b9dd"
 });
 const auth = getAuth(app), db = getFirestore(app);
-const KEY = 'budget-planner-v1', META = 'budget-sync-meta';
+const KEY = 'budget-planner-v2', META = 'budget-sync-meta-v2';
 const btn = document.getElementById('auth-btn');
 const status = t => document.getElementById('sync-status').textContent = t;
 
@@ -22,10 +22,10 @@ const run = job => queue = queue.then(job).catch(e => { console.error(e); status
 const meta = () => JSON.parse(localStorage.getItem(META) || '{}');
 const setMeta = m => localStorage.setItem(META, JSON.stringify({ ...meta(), ...m }));
 const local = () => localStorage.getItem(KEY);
-const core = raw => { const d = JSON.parse(raw || '{}'); return JSON.stringify([d.income, d.outgoing, d.debts, d.debtInOut, d.spend, d.groups]); };
+const core = raw => { const d = JSON.parse(raw || '{}'); return JSON.stringify([d.months, d.debts, d.spend]); };
 const hasContent = raw => {
   const d = JSON.parse(raw || '{}');
-  const items = [...(d.income || []), ...(d.outgoing || []), ...(d.groups || []).flatMap(g => g.items)];
+  const items = Object.values(d.months || {}).flatMap(r => [...r.income, ...Budget.lines(r)]);
   return items.some(i => i.amount !== '') || !!d.debts?.length || !!d.spend?.length;
 };
 
@@ -54,6 +54,11 @@ function useRemote(remote) {
 
 async function reconcile(remote) {
   ready = true;
+  // blank device and no monthly copy yet: bring in the old cloud budget (read only)
+  if (!remote && !hasContent(local())) {
+    const old = (await getDoc(doc(db, 'users', user.uid))).data();
+    if (old) { window.applyRemote(JSON.stringify(Budget.upgrade(JSON.parse(old.data), curMonth()))); return push(); }
+  }
   if (!remote) return hasContent(local()) ? push() : status('Signed in');
   const mine = local(), m = meta(), known = m.rev > 0;
   if (core(mine) === core(remote.data)) { setMeta({ rev: remote.rev, dirty: false }); return status('Synced'); }
@@ -89,7 +94,7 @@ onAuthStateChanged(auth, u => {
   btn.textContent = u ? 'Sign out' : 'Sign in with Google';
   if (!u) return status('This device only');
   if (meta().uid !== u.uid) setMeta({ uid: u.uid, rev: 0 });
-  ref = doc(db, 'users', u.uid);
+  ref = doc(db, 'users', u.uid, 'budget', 'v2');
   status('Connecting…');
   stop = onSnapshot(ref, { includeMetadataChanges: true }, snap => {
     if (snap.metadata.fromCache || snap.metadata.hasPendingWrites) return;
