@@ -23,13 +23,7 @@ makeItemRow = function (type, item, groupId = null) {
     : `update('${type}',${item.id},'${field}',${value})`;
   const x = document.createElement('div');
   x.className = 'line-extra';
-  x.innerHTML = `<label><input type="checkbox" ${item.recurring !== false ? 'checked' : ''} onchange="${set('recurring', 'this.checked')}"> Recurring</label>` +
-    (type === 'income' ? '' : `
-    <select aria-label="Track actual from" onchange="${set('cat', 'this.value')};redraw()">
-      <option value="">Typed actual</option>${Object.keys(cats()).map(c => `<option value="${c}"${c === item.cat ? ' selected' : ''}>Log: ${c}</option>`).join('')}
-    </select>
-    ${item.cat ? '' : `<input type="number" min="0" step="0.01" aria-label="Actual £" placeholder="Actual £" value="${escHtml(item.actual || '')}" oninput="${set('actual', 'this.value')}">`}
-    <span class="line-diff" data-line="${item.id}"></span>`);
+  x.innerHTML = `<label><input type="checkbox" ${item.recurring !== false ? 'checked' : ''} onchange="${set('recurring', 'this.checked')}"> Recurring</label>`;
   row.appendChild(x);
   return row;
 };
@@ -37,25 +31,17 @@ makeItemRow = function (type, item, groupId = null) {
 function renderSummary() {
   const m = state.month, s = Budget.summary(state, m), prev = shift(m, -1);
   document.getElementById('month-name').textContent = monthName(m) + (state.months[m] ? '' : m > curMonth() ? ' (preview)' : ' (no record)');
-  Budget.lines(state).forEach(l => {
-    const el = document.querySelector(`[data-line="${l.id}"]`);
-    if (!el) return;
-    const has = l.cat || (l.actual ?? '') !== '';
-    const a = l.cat ? (s.by[l.cat] || 0) : Budget.pence(l.actual), d = Budget.pence(l.amount) - a;
-    el.textContent = has ? `Actual ${gbp(a)}: ${gbp(Math.abs(d))} ${d < 0 ? 'OVER' : 'under'}` : '';
-    el.classList.toggle('up', has && d < 0);
-  });
   const p = state.months[prev] ? Budget.summary(state, prev) : null;
   const diff = k => {
     if (!p) return '—';
     const d = s[k] - p[k];
     return (d > 0 ? '+' : '') + gbp(d) + (p[k] ? ` (${Math.round(d / Math.abs(p[k]) * 100)}%)` : '');
   };
-  const rows = [['Income', 'income'], ['Planned spending', 'planned'], ['Actual spending so far', 'actual'],
-    ['Debt repayments (planned)', 'debt'], ['Debt repayments (actual)', 'debtPaid'], ['of which interest', 'debtInterest'], ['Net savings', 'saved'], ['Left, planned', 'left'], ['Left after actuals', 'leftActual']];
+  const rows = [['Income', 'income'], ['Fixed outgoings', 'fixed'], ['Debt repayments', 'debt'], ['Left over', 'left'],
+    ['Spending log', 'spent'], ['Left after spending', 'leftAfter']];
   document.getElementById('month-summary').innerHTML = `<table class="proj-table">
     <thead><tr><th></th><th>${monthName(m)}</th><th>vs previous</th></tr></thead>
-    <tbody>${rows.map(([label, k]) => `<tr><td>${label}</td><td>${k ? gbp(s[k]) : '—'}</td><td>${k ? diff(k) : '—'}</td></tr>`).join('')}</tbody></table>`;
+    <tbody>${rows.map(([label, k]) => `<tr><td>${label}</td><td>${gbp(s[k])}</td><td>${diff(k)}</td></tr>`).join('')}</tbody></table>`;
 }
 const baseRecalc = recalc;
 recalc = function () { baseRecalc(); renderSummary(); };
