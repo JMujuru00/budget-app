@@ -548,3 +548,11 @@
   .row { flex-wrap: wrap; }
   .line-extra { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 11px; color: var(--ink-light); }
   .line-extra select { font-size: 11px; padding: 4px 24px 4px 8px; }
+
+  /* Savings */
+  .goal { border: 1px solid var(--paper-dark); border-radius: var(--radius-lg); padding: 10px; margin: 8px 0; font-size: 13px; }
+  .goal progress { width: 100%; accent-color: var(--green); }
+  .goal .row, .goal-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .goal button, .goal summary { font: inherit; font-size: 12px; cursor: pointer; }
+  .goal button { padding: 6px 10px; background: var(--paper-warm); border: 1px solid var(--paper-dark); border-radius: var(--radius); }
+  .goal-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 8px 0; font-size: 11px; }

@@ -35,6 +35,7 @@ const next = m => { let [y, n] = m.split('-').map(Number); return n === 12 ? `${
 /* Safe to run repeatedly */
 function upgrade(data, now) {
   const s = copy(data);
+  s.savings = s.savings || [];
   if (s.schemaVersion !== 2) {
     s.schemaVersion = 2; s.months = {}; s.month = START;
     s.months[START] = { ...copy(work(s)), debtPayments: due(s) };
@@ -56,8 +57,10 @@ function summary(s, m) {
   spend.forEach(x => by[x.cat] = (by[x.cat] || 0) + pence(x.amount));
   // spending not already covered by a planned line
   const extra = Object.keys(by).reduce((t, c) => t + (c in linked ? Math.max(0, by[c] - linked[c]) : by[c]), 0);
-  return { income, planned, actual, debt, extra, by,
-    left: income - planned - debt, leftActual: income - actual - debt };
+  // net money moved into savings: an allocation, not spending
+  const saved = total((s.savings || []).flatMap(g => g.tx).filter(t => t.date.slice(0, 7) === m));
+  return { income, planned, actual, debt, saved, extra, by,
+    left: income - planned - debt - saved, leftActual: income - actual - debt - saved };
 }
 /* Apply this month's recurring lines to later stored months */
 function applyForward(s) {
@@ -73,6 +76,29 @@ function applyForward(s) {
       .map(h => ({ ...h, items: h.items.filter(x => x.recurring === false) }))];
   });
 }
-const api = { upgrade, commit, open, record, summary, applyForward, pence, lines };
+const balance = g => pence(g.opening) + total(g.tx);
+/* amount: positive = contribution, negative = withdrawal. Returns false if refused */
+function addTx(g, amount, date, note = '') {
+  const p = pence(amount);
+  if (!p || !date || balance(g) + p < 0) return false;
+  g.tx.push({ id: Date.now(), date, amount: (p / 100).toFixed(2), note });
+  return true;
+}
+function removeTx(g, id) {
+  const t = g.tx.find(x => x.id === id);
+  if (!t || balance(g) - pence(t.amount) < 0) return false;
+  g.tx = g.tx.filter(x => x !== t);
+  return true;
+}
+function goalInfo(g, today) {
+  const saved = balance(g), target = pence(g.target), left = Math.max(0, target - saved);
+  const done = target > 0 && saved >= target;
+  const status = g.status === 'active' && done ? 'completed' : g.status;
+  const months = g.date ? (g.date.slice(0, 4) - today.slice(0, 4)) * 12 + (g.date.slice(5, 7) - today.slice(5, 7)) : null;
+  const overdue = !!g.date && g.date < today && !done;
+  const monthly = status === 'active' && left && g.date && !overdue ? Math.ceil(left / Math.max(1, months)) : null;
+  return { saved, target, left, status, overdue, monthly, pct: target > 0 ? Math.floor(saved / target * 100) : null };
+}
+const api = { balance, addTx, removeTx, goalInfo, upgrade, commit, open, record, summary, applyForward, pence, lines };
 if (typeof module !== 'undefined') module.exports = api; else root.Budget = api;
 })(this);

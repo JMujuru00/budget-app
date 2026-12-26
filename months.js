@@ -52,7 +52,7 @@ function renderSummary() {
     return (d > 0 ? '+' : '') + gbp(d) + (p[k] ? ` (${Math.round(d / Math.abs(p[k]) * 100)}%)` : '');
   };
   const rows = [['Income', 'income'], ['Planned spending', 'planned'], ['Actual spending so far', 'actual'],
-    ['Debt repayments (planned)', 'debt'], ['Savings contributions'], ['Left, planned', 'left'], ['Left after actuals', 'leftActual']];
+    ['Debt repayments (planned)', 'debt'], ['Net savings', 'saved'], ['Left, planned', 'left'], ['Left after actuals', 'leftActual']];
   document.getElementById('month-summary').innerHTML = `<table class="proj-table">
     <thead><tr><th></th><th>${monthName(m)}</th><th>vs previous</th></tr></thead>
     <tbody>${rows.map(([label, k]) => `<tr><td>${label}</td><td>${k ? gbp(s[k]) : '—'}</td><td>${k ? diff(k) : '—'}</td></tr>`).join('')}</tbody></table>`;

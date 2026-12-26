@@ -30,3 +30,16 @@ test('preview is not stored; apply forward updates later months only', () => {
   B.open(s, '2026-12'); s.outgoing[0].amount = '450'; B.commit(s, '2027-01'); B.applyForward(s);
   assert.strictEqual(s.months['2027-01'].outgoing[0].amount, '450');
 });
+test('savings: withdrawals, limits, suggestion, monthly summary', () => {
+  const s = B.upgrade(old, '2026-12');
+  const g = { opening: '1500', target: '5000', date: '2027-07-01', status: 'active', tx: [] };
+  s.savings.push(g);
+  assert.ok(B.addTx(g, -200, '2026-12-10'));
+  assert.ok(!B.addTx(g, -5000, '2026-12-11'));
+  assert.ok(B.addTx(g, 500, '2026-12-12'));
+  const i = B.goalInfo(g, '2026-12-26');
+  assert.deepStrictEqual([i.saved, i.pct, i.monthly], [180000, 36, 45715]);
+  const m = B.summary(s, '2026-12');
+  assert.deepStrictEqual([m.saved, m.actual, m.left], [30000, 27000, -10]);
+  assert.strictEqual(B.goalInfo({ ...g, target: '0' }, '2026-12-26').pct, null);
+});
