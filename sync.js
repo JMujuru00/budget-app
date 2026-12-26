@@ -22,7 +22,7 @@ const run = job => queue = queue.then(job).catch(e => { console.error(e); status
 const meta = () => JSON.parse(localStorage.getItem(META) || '{}');
 const setMeta = m => localStorage.setItem(META, JSON.stringify({ ...meta(), ...m }));
 const local = () => localStorage.getItem(KEY);
-const core = raw => { const d = JSON.parse(raw || '{}'); return JSON.stringify([d.months, d.debts, d.spend, d.savings?.length ? d.savings : 0]); };
+const core = raw => { const d = JSON.parse(raw || '{}'); return JSON.stringify([d.months, d.debts, d.spend, d.savings?.length ? d.savings : 0, +d.extraPayment || 0]); };
 const hasContent = raw => {
   const d = JSON.parse(raw || '{}');
   const items = Object.values(d.months || {}).flatMap(r => [...r.income, ...Budget.lines(r)]);

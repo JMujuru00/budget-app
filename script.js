@@ -267,7 +267,7 @@ function recalc() {
   const flatOut  = state.outgoing.reduce((s, i) => s + (parseFloat(i.amount) || 0), 0);
   const groupOut = state.groups.reduce((s, g) =>
     s + g.items.reduce((gs, i) => gs + (parseFloat(i.amount) || 0), 0), 0);
-  const debtOut  = state.debtInOut ? state.debts.reduce((s, d) => s + num(d.payment), 0) : 0;
+  const debtOut  = Budget.summary(state, state.month).debt / 100;
   const totalOut = flatOut + groupOut + debtOut;
   const left     = Math.round((totalIn - totalOut) * 100) / 100;
   const max      = Math.max(totalIn, 0.01);
@@ -316,7 +316,7 @@ renderList('outgoing');
 recalc();
 
 /* ── Debts ── */
-const DEBT_TYPES = ['Credit card', 'Loan', 'Overdraft', 'BNPL'];
+const DEBT_TYPES = ['Credit card', 'Loan', 'Overdraft', 'BNPL', 'Car finance'];
 function num(v) { return parseFloat(v) || 0; }
 function money(v) {
   const pence = Math.round(v * 100) || 0; // || 0 stops "-£0.00"
@@ -342,7 +342,7 @@ function renderDebts() {
         <button class="del-btn" title="Remove" onclick="removeDebt(${d.id})">×</button>
       </div>
       <div class="debt-fields">
-        ${f('balance', 'Balance £', '0.01')}${f('apr', 'APR %', '0.01')}${f('payment', 'Monthly payment £', '0.01')}
+        ${f('balance', 'Starting balance £', '0.01')}${f('original', 'Original £ (optional)', '0.01')}${f('due', 'Due day (1-31)', '1')}${f('apr', 'APR %', '0.01')}${f('payment', 'Minimum payment £', '0.01')}
       </div>`;
     el.appendChild(b);
   });
@@ -354,6 +354,7 @@ function addDebt() {
   bl[bl.length - 1].querySelector('input[type="text"]').focus();
 }
 function removeDebt(id) {
+  if (!confirm('Delete this debt and its payment history?')) return;
   state.debts = state.debts.filter(d => d.id !== id);
   renderDebts(); recalc(); save(state);
 }
@@ -366,12 +367,12 @@ function updateDebt(id, field, value) {
 /* strategy: 'none' = fixed payments only | 'avalanche' / 'snowball' = freed payments roll to next target */
 function simulate(strategy, bonus = 0) {
   const d = state.debts
-    .map(x => ({ name: x.name || x.type, bal: num(x.balance), apr: num(x.apr), pay: num(x.payment), done: 0 }))
+    .map(x => ({ name: x.name || x.type, bal: Budget.ledger(x).bal / 100, apr: num(x.apr), pay: num(x.payment), done: 0 }))
     .filter(x => x.bal > 0);
   let m = 0, interest = 0;
   while (d.some(x => !x.done) && m < 600) {
     m++;
-    let extra = bonus;
+    let extra = bonus + num(state.extraPayment);
     d.forEach(x => {
       if (x.done) { extra += x.pay; return; }
       const i = x.bal * x.apr / 1200;
@@ -395,8 +396,8 @@ function simulate(strategy, bonus = 0) {
 
 function renderProjection() {
   const el = document.getElementById('proj-body');
-  document.getElementById('sec-debt').textContent = money(state.debts.reduce((s, d) => s + num(d.balance), 0));
-  const act = state.debts.filter(d => num(d.balance) > 0);
+  document.getElementById('sec-debt').textContent = money(state.debts.reduce((s, d) => s + Budget.ledger(d).bal, 0) / 100);
+  const act = state.debts.filter(d => Budget.ledger(d).bal > 0);
   if (!act.length) { el.innerHTML = '<p class="proj-empty">Add a debt with a balance to see projections.</p>'; return; }
 
   const R = { none: simulate('none'), avalanche: simulate('avalanche'), snowball: simulate('snowball') };
@@ -404,7 +405,7 @@ function renderProjection() {
   const dt = m => { const x = new Date(); x.setMonth(x.getMonth() + m); return x.toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }); };
   const row = (label, fn, cls) => `<tr class="${cls || ''}"><td>${label}</td>${keys.map(k => `<td>${fn(R[k])}</td>`).join('')}</tr>`;
 
-  const warn = act.filter(d => num(d.payment) <= num(d.balance) * num(d.apr) / 1200).map(d => d.name || d.type);
+  const warn = act.filter(d => num(d.apr) > 0 && num(d.payment) <= Budget.ledger(d).bal / 100 * num(d.apr) / 1200).map(d => d.name || d.type);
 
   el.innerHTML = `
     ${warn.length ? `<p class="proj-warn">Payment doesn't cover monthly interest: ${warn.map(escHtml).join(', ')}</p>` : ''}
@@ -413,13 +414,14 @@ function renderProjection() {
       <tbody>
         ${row('Debt-free', r => r.ok ? dt(r.months) : 'Never', 'strong')}
         ${row('Months', r => r.ok ? r.months : '600+')}
+        ${row('Total repaid', r => r.ok ? money(r.interest + act.reduce((s, d) => s + Budget.ledger(d).bal, 0) / 100) : '—')}
         ${row('Total interest', r => r.ok ? money(r.interest) : '—')}
         ${row('Saved vs as set', r => r.ok && R.none.ok ? money(R.none.interest - r.interest) : '—')}
         <tr class="sep"><td colspan="4">Cleared by</td></tr>
         ${R.none.debts.map((_, i) => `<tr><td>${escHtml(R.none.debts[i].name)}</td>${keys.map(k => `<td>${R[k].debts[i].done ? dt(R[k].debts[i].done) : 'Never'}</td>`).join('')}</tr>`).join('')}
       </tbody>
     </table></div>
-    <p class="proj-note">As set: your fixed payments, nothing rolls over. Avalanche / Snowball: when a debt clears, its payment rolls into the next target (highest APR / smallest balance). Monthly compounding, no new spending.</p>`;
+    <p class="proj-note">As set: your fixed payments, nothing rolls over. Avalanche / Snowball: when a debt clears, its payment rolls into the next target (highest APR / smallest balance). Estimates only: monthly interest at the current APR (blank = 0%), no promotional rate changes, no new spending. Avalanche and snowball include your extra monthly amount.</p>`;
 }
 
 /* ── Spending log + cut-back report ── */
@@ -484,7 +486,7 @@ function renderReport() {
   const inc = state.income.reduce((s, i) => s + num(i.amount), 0);
   const out = state.outgoing.reduce((s, i) => s + num(i.amount), 0)
     + state.groups.reduce((s, g) => s + g.items.reduce((t, i) => t + num(i.amount), 0), 0)
-    + (state.debtInOut ? state.debts.reduce((s, d) => s + num(d.payment), 0) : 0);
+    + Budget.summary(state, mk).debt / 100;
   const extra = Budget.summary(state, mk).extra / 100;
   const real = Math.round((inc - out - extra) * 100) / 100;
 

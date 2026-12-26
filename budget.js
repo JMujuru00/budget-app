@@ -5,7 +5,37 @@ const copy = o => JSON.parse(JSON.stringify(o));
 const pence = v => Math.round((parseFloat(v) || 0) * 100);
 const total = a => a.reduce((t, x) => t + pence(x.amount), 0);
 const lines = r => [...r.outgoing, ...r.groups.flatMap(g => g.items)];
-const due = s => s.debtInOut ? s.debts.reduce((t, d) => t + pence(d.payment), 0) : 0;
+/* d.balance = balance before the first recorded payment. Everything else is derived */
+function ledger(d) {
+  let bal = pence(d.balance), over = 0, estimated = false;
+  const charged = new Set();
+  const rows = [...(d.payments || [])].sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id).map(p => {
+    const paid = pence(p.amount), month = p.date.slice(0, 7), est = p.interest === '';
+    // estimate one month's interest, once per month, at the rate when recorded
+    const interest = !est ? pence(p.interest) : charged.has(month) ? 0 : Math.round(bal * (parseFloat(p.apr) || 0) / 1200);
+    charged.add(month);
+    estimated = estimated || est;
+    const principal = paid - interest;
+    bal -= principal;
+    if (bal < 0) { over -= bal; bal = 0; }
+    return { ...p, paid, interest, principal, after: bal, est };
+  });
+  return { rows, bal, over, estimated };
+}
+function addPayment(d, { amount, date, interest = '', principal = '', note = '' }, replaceId) {
+  const a = pence(amount);
+  if (a <= 0 || !date) return false;
+  if (principal !== '') {
+    if (interest !== '' && pence(interest) + pence(principal) !== a) return false;
+    interest = ((a - pence(principal)) / 100).toFixed(2);
+  }
+  if (interest !== '' && (pence(interest) < 0 || pence(interest) > a)) return false;
+  const old = (d.payments || []).find(p => p.id === replaceId);
+  d.payments = (d.payments || []).filter(p => p !== old);
+  d.payments.push({ id: old?.id || Date.now(), date, amount, interest, note, apr: old ? old.apr : d.apr });
+  return true;
+}
+const due = s => s.debtInOut ? s.debts.reduce((t, d) => t + (d.payments?.length && ledger(d).bal === 0 ? 0 : pence(d.payment)), 0) : 0;
 const work = s => ({ income: s.income, outgoing: s.outgoing, groups: s.groups, debtInOut: s.debtInOut });
 
 /* A stored month, or a preview built from the latest earlier one (recurring lines only) */
@@ -50,7 +80,10 @@ function summary(s, m) {
   const spend = s.spend.filter(x => (x.date || '').slice(0, 7) === m);
   const manual = lines(r).filter(l => !l.cat).reduce((t, l) => t + pence(l.actual), 0);
   const income = total(r.income), planned = total(lines(r)), actual = manual + total(spend);
-  const debt = m === s.month && !s.months[m] ? due(s) : (record(s, m).debtPayments || 0);
+  const now = new Date().toISOString().slice(0, 7), r2 = record(s, m);
+  const debt = m >= now ? due({ ...s, debtInOut: r.debtInOut }) : (r2.debtPayments || 0);
+  const pays = s.debts.flatMap(d => ledger(d).rows).filter(p => p.date.slice(0, 7) === m);
+  const debtPaid = pays.reduce((t, p) => t + p.paid, 0), debtInterest = pays.reduce((t, p) => t + p.interest, 0);
   const linked = {};
   lines(r).forEach(l => { if (l.cat) linked[l.cat] = (linked[l.cat] || 0) + pence(l.amount); });
   const by = {};
@@ -60,7 +93,8 @@ function summary(s, m) {
   // net money moved into savings: an allocation, not spending
   const saved = total((s.savings || []).flatMap(g => g.tx).filter(t => t.date.slice(0, 7) === m));
   return { income, planned, actual, debt, saved, extra, by,
-    left: income - planned - debt - saved, leftActual: income - actual - debt - saved };
+    left: income - planned - debt - saved, debtPaid, debtInterest,
+    leftActual: income - actual - (r.debtInOut ? debtPaid : 0) - saved };
 }
 /* Apply this month's recurring lines to later stored months */
 function applyForward(s) {
@@ -99,6 +133,6 @@ function goalInfo(g, today) {
   const monthly = status === 'active' && left && g.date && !overdue ? Math.ceil(left / Math.max(1, months)) : null;
   return { saved, target, left, status, overdue, monthly, pct: target > 0 ? Math.floor(saved / target * 100) : null };
 }
-const api = { balance, addTx, removeTx, goalInfo, upgrade, commit, open, record, summary, applyForward, pence, lines };
+const api = { ledger, addPayment, balance, addTx, removeTx, goalInfo, upgrade, commit, open, record, summary, applyForward, pence, lines };
 if (typeof module !== 'undefined') module.exports = api; else root.Budget = api;
 })(this);

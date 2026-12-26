@@ -43,3 +43,15 @@ test('savings: withdrawals, limits, suggestion, monthly summary', () => {
   assert.deepStrictEqual([m.saved, m.actual, m.left], [30000, 27000, -10]);
   assert.strictEqual(B.goalInfo({ ...g, target: '0' }, '2026-12-26').pct, null);
 });
+test('debt ledger: known and estimated interest, edits, overpayment, negative amortisation', () => {
+  const d = { balance: '2000', apr: '24', payment: '50' };
+  assert.ok(B.addPayment(d, { amount: '200', date: '2026-12-01', interest: '20' }));
+  assert.strictEqual(B.ledger(d).bal, 182000);
+  B.addPayment(d, { amount: '10', date: '2027-01-01' });
+  assert.deepStrictEqual([B.ledger(d).bal, B.ledger(d).estimated], [184640, true]);
+  B.addPayment(d, { amount: '300', date: '2026-12-01', principal: '290' }, d.payments[0].id);
+  assert.strictEqual(d.payments.length, 2);
+  assert.ok(!B.addPayment(d, { amount: '10', date: '2027-01-02', interest: '11' }));
+  B.addPayment(d, { amount: '5000', date: '2027-02-01', interest: '0' });
+  assert.ok(B.ledger(d).bal === 0 && B.ledger(d).over > 0);
+});

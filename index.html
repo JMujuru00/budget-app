@@ -120,6 +120,18 @@
 
   <div class="debts-wrap">
     <div class="section">
+      <div class="section-header"><span class="section-title">Repayment tracker</span></div>
+      <div class="goal-fields">
+        <label>Extra per month £<input type="number" id="extra-pay" min="0" step="0.01"></label>
+        <label>Strategy<select id="strategy"><option value="none">Fixed payments</option><option value="avalanche">Avalanche</option><option value="snowball">Snowball</option></select></label>
+      </div>
+      <p id="debt-overview" class="proj-note"></p>
+      <div id="tracker"></div>
+    </div>
+  </div>
+
+  <div class="debts-wrap">
+    <div class="section">
       <div class="section-header">
         <span class="section-title">Spending log</span>
         <span class="section-total" id="sec-spend">£0</span>
@@ -164,6 +176,7 @@
 <script src="script.js"></script>
 <script src="months.js"></script>
 <script src="savings.js"></script>
+<script src="debts.js"></script>
 <script type="module" src="sync.js"></script>
 </body>
 </html>
