@@ -268,6 +268,8 @@ function recalc() {
   const groupOut = state.groups.reduce((s, g) =>
     s + g.items.reduce((gs, i) => gs + (parseFloat(i.amount) || 0), 0), 0);
   const debtOut  = Budget.summary(state, state.month).debt / 100;
+  const recurringOut = state.outgoing.filter(i => i.recurring !== false).reduce((s, i) => s + (parseFloat(i.amount) || 0), 0)
+    + state.groups.reduce((s, g) => s + g.items.filter(i => i.recurring !== false).reduce((t, i) => t + (parseFloat(i.amount) || 0), 0), 0);
   const totalOut = flatOut + groupOut + debtOut;
   const left     = Math.round((totalIn - totalOut) * 100) / 100;
   const max      = Math.max(totalIn, 0.01);
@@ -275,7 +277,7 @@ function recalc() {
   document.getElementById('total-income').textContent   = fmt(totalIn);
   document.getElementById('total-outgoing').textContent = fmt(totalOut);
   document.getElementById('sec-income').textContent     = fmt(totalIn);
-  document.getElementById('sec-outgoing').textContent   = fmt(totalOut);
+  document.getElementById('sec-outgoing').textContent   = fmt(recurringOut);
 
   const leftEl = document.getElementById('left-over');
   leftEl.textContent = fmt(left);
