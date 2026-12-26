@@ -43,8 +43,19 @@ function renderSummary() {
     <thead><tr><th></th><th>${monthName(m)}</th><th>vs previous</th></tr></thead>
     <tbody>${rows.map(([label, k]) => `<tr><td>${label}</td><td>${gbp(s[k])}</td><td>${diff(k)}</td></tr>`).join('')}</tbody></table>`;
 }
-const baseRecalc = recalc;
-recalc = function () { baseRecalc(); renderSummary(); };
+/* recalc() and spending log edits both call renderReport, so hook in there */
+const baseReport = renderReport;
+renderReport = function () {
+  baseReport();
+  const s = Budget.summary(state, state.month), left = s.leftAfter / 100;
+  const card = document.getElementById('left-over');
+  card.textContent = fmt(left);
+  card.className = 'card-value' + (left > 0 ? ' positive' : left < 0 ? ' negative' : '');
+  const share = s.income ? Math.max(0, Math.round(s.leftAfter / s.income * 100)) : null;
+  document.getElementById('bar-l').style.width = Math.min(100, share || 0) + '%';
+  document.getElementById('pct-l').textContent = share === null ? '—' : share + '%';
+  renderSummary();
+};
 
 document.getElementById('month-prev').onclick = () => goMonth(shift(state.month, -1));
 document.getElementById('month-next').onclick = () => goMonth(shift(state.month, 1));
