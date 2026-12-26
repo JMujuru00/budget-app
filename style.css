@@ -556,3 +556,8 @@
   .goal button, .goal summary { font: inherit; font-size: 12px; cursor: pointer; }
   .goal button { padding: 6px 10px; background: var(--paper-warm); border: 1px solid var(--paper-dark); border-radius: var(--radius); }
   .goal-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 8px 0; font-size: 11px; }
+
+  /* Charts */
+  .chart h3 { font-size: 13px; margin: 18px 0 6px; }
+  .chart-box { position: relative; height: 260px; min-width: 0; }
+  .chart details { font-size: 12px; overflow-x: auto; }

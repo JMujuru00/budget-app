@@ -168,6 +168,19 @@
     </div>
   </div>
 
+  <div class="debts-wrap">
+    <div class="section">
+      <div class="section-header"><span class="section-title">Charts</span></div>
+      <p id="dash" class="proj-note"></p>
+      <div class="goal-fields">
+        <label>Period<select id="c-range"><option value="3">Last 3 months</option><option value="6" selected>Last 6 months</option><option value="12">Last 12 months</option><option value="0">Custom</option></select></label>
+        <label>From<input type="month" id="c-from"></label><label>To<input type="month" id="c-to"></label>
+        <label>Category<select id="c-cat"></select></label><label>Savings goal<select id="c-goal"></select></label><label>Debt<select id="c-debt"></select></label>
+      </div>
+      <div id="charts"></div>
+    </div>
+  </div>
+
   <p class="footer-note">
     <span class="save-dot"></span> Changes saved on this device, synced when signed in
   </p>
@@ -177,6 +190,8 @@
 <script src="months.js"></script>
 <script src="savings.js"></script>
 <script src="debts.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.5.0/dist/chart.umd.min.js"></script>
+<script src="charts.js"></script>
 <script type="module" src="sync.js"></script>
 </body>
 </html>

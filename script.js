@@ -365,8 +365,9 @@ function updateDebt(id, field, value) {
 }
 
 /* strategy: 'none' = fixed payments only | 'avalanche' / 'snowball' = freed payments roll to next target */
-function simulate(strategy, bonus = 0) {
-  const d = state.debts
+function simulate(strategy, bonus = 0, only = '') {
+  const path = [];
+  const d = state.debts.filter(x => !only || String(x.id) === only)
     .map(x => ({ name: x.name || x.type, bal: Budget.ledger(x).bal / 100, apr: num(x.apr), pay: num(x.payment), done: 0 }))
     .filter(x => x.bal > 0);
   let m = 0, interest = 0;
@@ -390,8 +391,9 @@ function simulate(strategy, bonus = 0) {
         if (extra <= 0) break;
       }
     }
+    path.push(d.reduce((t, x) => t + x.bal, 0));
   }
-  return { months: m, ok: d.every(x => x.done), interest, debts: d };
+  return { months: m, ok: d.every(x => x.done), interest, debts: d, path };
 }
 
 function renderProjection() {
@@ -426,7 +428,7 @@ function renderProjection() {
 
 /* ── Spending log + cut-back report ── */
 function cats() { // 1 = essential, 0 = discretionary
-  return { 'Groceries': 1, 'Transport': 1, 'Bills': 1, 'Health': 1,
+  return { 'Housing': 1, 'Utilities': 1, 'Groceries': 1, 'Transport': 1, 'Bills': 1, 'Health': 1,
            'Eating out': 0, 'Entertainment': 0, 'Shopping': 0, 'Subscriptions': 0, 'Other': 0 };
 }
 function pad(n) { return String(n).padStart(2, '0'); }

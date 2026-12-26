@@ -55,3 +55,9 @@ test('debt ledger: known and estimated interest, edits, overpayment, negative am
   B.addPayment(d, { amount: '5000', date: '2027-02-01', interest: '0' });
   assert.ok(B.ledger(d).bal === 0 && B.ledger(d).over > 0);
 });
+test('chart series uses only recorded data', () => {
+  const s = B.upgrade(old, '2026-12');
+  const [nov, dec] = B.series(s, ['2026-11', '2026-12']);
+  assert.deepStrictEqual([nov.income, nov.spend, dec.income, dec.spend], [null, null, 100000, 27000]);
+  assert.strictEqual(B.series(s, ['2026-12'], { cat: 'Transport' })[0].spend, null);
+});

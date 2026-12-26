@@ -133,6 +133,27 @@ function goalInfo(g, today) {
   const monthly = status === 'active' && left && g.date && !overdue ? Math.ceil(left / Math.max(1, months)) : null;
   return { saved, target, left, status, overdue, monthly, pct: target > 0 ? Math.floor(saved / target * 100) : null };
 }
-const api = { ledger, addPayment, balance, addTx, removeTx, goalInfo, upgrade, commit, open, record, summary, applyForward, pence, lines };
+/* Chart data per month, in pence. null = nothing genuinely recorded */
+function series(s, months, { cat = '', goal = '', debt = '' } = {}) {
+  const goals = s.savings.filter(g => !goal || String(g.id) === goal);
+  const debts = s.debts.filter(d => !debt || String(d.id) === debt).map(ledger);
+  return months.map(m => {
+    const r = s.months[m], cats = {};
+    const add = (k, v) => { if (!cat || k === cat) cats[k] = (cats[k] || 0) + pence(v); };
+    s.spend.filter(x => (x.date || '').slice(0, 7) === m && pence(x.amount)).forEach(x => add(x.cat, x.amount));
+    if (r) lines(r).filter(l => !l.cat && pence(l.actual)).forEach(l => add(l.name || 'Unnamed', l.actual));
+    const spent = Object.values(cats).reduce((a, b) => a + b, 0);
+    const tx = goals.flatMap(g => g.tx);
+    const pays = debts.flatMap(l => l.rows).filter(p => p.date.slice(0, 7) === m);
+    // balance history only exists from each debt's first recorded payment
+    const known = debts.map(l => l.rows.filter(p => p.date.slice(0, 7) <= m).pop()).filter(Boolean);
+    return { m, cats, spend: Object.keys(cats).length ? spent : null, income: r ? total(r.income) : null,
+      saved: total(tx.filter(t => t.date.slice(0, 7) === m)),
+      savings: goals.reduce((t, g) => t + pence(g.opening), 0) + total(tx.filter(t => t.date.slice(0, 7) <= m)),
+      paid: pays.reduce((t, p) => t + p.paid, 0),
+      owed: debts.length && known.length === debts.length ? known.reduce((t, p) => t + p.after, 0) : null };
+  });
+}
+const api = { series, ledger, addPayment, balance, addTx, removeTx, goalInfo, upgrade, commit, open, record, summary, applyForward, pence, lines };
 if (typeof module !== 'undefined') module.exports = api; else root.Budget = api;
 })(this);
