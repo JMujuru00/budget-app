@@ -67,7 +67,7 @@ let state = load();
 function fmt(val) {
   const freq = parseFloat(document.getElementById('freq').value) || 1;
   const scaled = val * freq;
-  return '£' + scaled.toLocaleString('en-GB', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+  return money(scaled);
 }
 
 function escHtml(s) {
@@ -98,7 +98,7 @@ function makeItemRow(type, item, groupId) {
     <div class="input-prefix">
       <span>£</span>
       <input type="number" placeholder="0" min="0" step="0.01"
-        value="${item.amount !== '' ? item.amount : ''}"
+        value="${escHtml(item.amount)}"
         oninput="${groupId !== null
           ? `updateGroupItem(${groupId},${item.id},'amount',this.value)`
           : `update('${type}',${item.id},'amount',this.value)`}" />
@@ -266,7 +266,7 @@ function recalc() {
     s + g.items.reduce((gs, i) => gs + (parseFloat(i.amount) || 0), 0), 0);
   const debtOut  = state.debtInOut ? state.debts.reduce((s, d) => s + num(d.payment), 0) : 0;
   const totalOut = flatOut + groupOut + debtOut;
-  const left     = totalIn - totalOut;
+  const left     = Math.round((totalIn - totalOut) * 100) / 100;
   const max      = Math.max(totalIn, 0.01);
 
   document.getElementById('total-income').textContent   = fmt(totalIn);
@@ -315,14 +315,17 @@ recalc();
 /* ── Debts ── */
 const DEBT_TYPES = ['Credit card', 'Loan', 'Overdraft', 'BNPL'];
 function num(v) { return parseFloat(v) || 0; }
-function money(v) { return '£' + Math.round(v).toLocaleString('en-GB'); }
+function money(v) {
+  const pence = Math.round(v * 100) || 0; // || 0 stops "-£0.00"
+  return (pence / 100).toLocaleString('en-GB', { style: 'currency', currency: 'GBP' });
+}
 
 function renderDebts() {
   const el = document.getElementById('debt-list');
   el.innerHTML = '';
   state.debts.forEach(d => {
     const f = (key, label, step) => `<label>${label}
-      <input type="number" min="0" step="${step}" placeholder="0" value="${d[key]}"
+      <input type="number" min="0" step="${step}" placeholder="0" value="${escHtml(d[key])}"
         oninput="updateDebt(${d.id},'${key}',this.value)" /></label>`;
     const b = document.createElement('div');
     b.className = 'debt-block';
@@ -437,11 +440,11 @@ function renderSpend() {
       r.className = 'spend-row';
       r.dataset.id = s.id;
       r.innerHTML = `
-        <input type="date" value="${s.date}" oninput="updateSpend(${s.id},'date',this.value)" />
+        <input type="date" value="${escHtml(s.date)}" oninput="updateSpend(${s.id},'date',this.value)" />
         <input type="text" placeholder="What for" value="${escHtml(s.name)}" oninput="updateSpend(${s.id},'name',this.value)" />
         <select onchange="updateSpend(${s.id},'cat',this.value)">${C.map(c => `<option${c === s.cat ? ' selected' : ''}>${c}</option>`).join('')}</select>
         <div class="input-prefix"><span>£</span>
-          <input type="number" min="0" step="0.01" placeholder="0" value="${s.amount}" oninput="updateSpend(${s.id},'amount',this.value)" /></div>
+          <input type="number" min="0" step="0.01" placeholder="0" value="${escHtml(s.amount)}" oninput="updateSpend(${s.id},'amount',this.value)" /></div>
         <button class="del-btn" title="Remove" onclick="removeSpend(${s.id})">×</button>`;
       el.appendChild(r);
     });
@@ -479,7 +482,7 @@ function renderReport() {
   const out = state.outgoing.reduce((s, i) => s + num(i.amount), 0)
     + state.groups.reduce((s, g) => s + g.items.reduce((t, i) => t + num(i.amount), 0), 0)
     + (state.debtInOut ? state.debts.reduce((s, d) => s + num(d.payment), 0) : 0);
-  const real = inc - out - spent;
+  const real = Math.round((inc - out - spent) * 100) / 100;
 
   const rows = Object.keys(C).map(c => ({ c, ess: C[c], now: sum(cur, c), was: sum(prev, c) }))
     .filter(r => r.now || r.was).sort((a, b) => b.now - a.now);
